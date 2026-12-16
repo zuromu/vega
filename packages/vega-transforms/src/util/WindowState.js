@@ -26,7 +26,7 @@ export default function WindowState(_) {
   ops.forEach((op, i) => {
     const field = fields[i],
           param = params[i],
-          aggregate_param = aggregate_params[i] || null,
+          aggregate_param = aggregate_params[i] ?? param ?? null,
           mname = accessorName(field),
           name = measureName(op, mname, as[i]);
 

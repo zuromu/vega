@@ -132,7 +132,7 @@ export const AggregateOps = {
     init: (m, r) => { m.exp = 0; m.exp_r = r; },
     value: m => m.valid ? (m.exp * (1 - m.exp_r) / (1 - m.exp_r ** m.valid)) : undefined,
     add:  (m, v) => m.exp = m.exp_r * m.exp + v,
-    rem:  (m, v) => m.exp = (m.exp - v / m.exp_r ** (m.valid - 1)) / m.exp_r
+    rem:  (m, v) => m.exp -= v * m.exp_r ** m.valid
   },
   exponentialb: {
     value: m => m.valid ? (m.exp * (1 - m.exp_r)) : undefined,

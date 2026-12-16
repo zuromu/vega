@@ -679,3 +679,68 @@ tape('Window computes sorted lag with a following frame', t => {
   ], 'lag uses the sorted partition independently of the frame');
   t.end();
 });
+
+function approx(t, actual, expected, message) {
+  t.ok(Math.abs(actual - expected) < 1e-12, `${message}: ${actual} ~ ${expected}`);
+}
+
+tape('Window computes a running exponential moving average from params', t => {
+  const data = [
+    {k: 0, v: 1},
+    {k: 1, v: 2},
+    {k: 2, v: 3}
+  ];
+
+  var val = field('v'),
+      df = new Dataflow(),
+      col = df.add(Collect),
+      win = df.add(Window, {
+        sort: compare('k'),
+        frame: [null, 0],
+        ignorePeers: true,
+        fields: [val],
+        ops: ['exponential'],
+        params: [0.5],
+        pulse: col
+      }),
+      out = df.add(Collect, {pulse: win});
+
+  df.pulse(col, changeset().insert(data)).run();
+  const d = out.value.map(t => t.exponential_v);
+  t.equal(d.length, 3);
+  // bias-corrected EMA: E_n = sum r^(n-k) v_k, value = E_n (1 - r) / (1 - r^n)
+  approx(t, d[0], 1, 'first row');
+  approx(t, d[1], 5 / 3, 'second row');
+  approx(t, d[2], 17 / 7, 'third row');
+  t.end();
+});
+
+tape('Window removes exponential contributions for a sliding frame', t => {
+  const data = [
+    {k: 0, v: 1},
+    {k: 1, v: 2},
+    {k: 2, v: 3}
+  ];
+
+  var val = field('v'),
+      df = new Dataflow(),
+      col = df.add(Collect),
+      win = df.add(Window, {
+        sort: compare('k'),
+        frame: [-1, 0],
+        ignorePeers: true,
+        fields: [val],
+        ops: ['exponential'],
+        params: [0.5],
+        pulse: col
+      }),
+      out = df.add(Collect, {pulse: win});
+
+  df.pulse(col, changeset().insert(data)).run();
+  const d = out.value.map(t => t.exponential_v);
+  t.equal(d.length, 3);
+  approx(t, d[0], 1, 'first row');
+  approx(t, d[1], 5 / 3, 'second row');
+  approx(t, d[2], 8 / 3, 'third row after removing the first value');
+  t.end();
+});
