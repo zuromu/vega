@@ -239,9 +239,25 @@ export default class SVGRenderer extends Renderer {
         // IN-PLACE UPDATE
         this._update(mdef, item._svg, item);
       }
+      this._aria(mark, id);
       item._update = id;
     }
     return !this._dirtyAll;
+  }
+
+  /**
+   * Refresh the aria attributes of a mark container after a partial update.
+   * @param {object} mark - The mark whose item was updated.
+   * @param {number} id - The id of the current rendering pass.
+   */
+  _aria(mark, id) {
+    if (mark._ariaId === id) return; // at most once per mark and pass
+    mark._ariaId = id;
+
+    const el = mark._svg,
+          aria = ariaMarkAttributes(mark);
+
+    if (el) for (const key in aria) setAttribute(el, key, aria[key]);
   }
 
   // -- Construct & maintain scenegraph to SVG mapping ---

@@ -268,6 +268,31 @@ tape('SVGRenderer should support multi-item redraw', t => {
   t.end();
 });
 
+tape('SVGRenderer should update mark aria attributes on partial redraw', t => {
+  const scene = sceneFromJSON({
+    marktype: 'group',
+    role: 'axis',
+    items: [{description: 'Alpha', items: []}]
+  });
+  const r = new Renderer()
+    .initialize(doc.body, 300, 200)
+    .render(scene);
+
+  const item = scene.items[0],
+        mark = item._svg.parentNode;
+
+  t.equal(mark.getAttribute('aria-label'), 'Alpha', 'initial mark label');
+  t.equal(item._svg.getAttribute('aria-label'), 'Alpha', 'initial item label');
+
+  item.description = 'Bravo';
+  r.dirty(item);
+  r.render(scene);
+
+  t.equal(item._svg.getAttribute('aria-label'), 'Bravo', 'item label updated');
+  t.equal(mark.getAttribute('aria-label'), 'Bravo', 'mark label updated');
+  t.end();
+});
+
 tape('SVGRenderer should support enter-group redraw', t => {
   resetSVGDefIds();
 
