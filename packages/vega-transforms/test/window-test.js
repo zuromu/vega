@@ -679,3 +679,28 @@ tape('Window computes sorted lag with a following frame', t => {
   ], 'lag uses the sorted partition independently of the frame');
   t.end();
 });
+
+tape('Window variance ignores values that have left the frame', t => {
+  const data = [1e9, 1, 2, 3].map((x, i) => ({i, x})),
+        df = new Dataflow(),
+        col = df.add(Collect),
+        win = df.add(Window, {
+          sort: compare('i'),
+          frame: [-2, 0],
+          fields: [field('x'), field('x'), field('x'), field('x'), field('x')],
+          ops: ['variance', 'stdev', 'variancep', 'stdevp', 'sum'],
+          pulse: col
+        }),
+        out = df.add(Collect, {pulse: win});
+
+  df.pulse(col, changeset().insert(data)).run();
+  const last = out.value[out.value.length - 1];
+
+  // the last frame is [1, 2, 3] regardless of the value that left it
+  t.equal(last.variance_x, 1, 'sample variance');
+  t.equal(last.stdev_x, 1, 'sample standard deviation');
+  t.equal(last.variancep_x, 2 / 3, 'population variance');
+  t.equal(last.stdevp_x, Math.sqrt(2 / 3), 'population standard deviation');
+  t.equal(last.sum_x, 6, 'sum still shares the window');
+  t.end();
+});

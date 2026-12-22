@@ -54,26 +54,40 @@ export const AggregateOps = {
     req:  ['mean'], idx: 1
   },
   variance: {
-    init:  m => m.dev = 0,
-    value: m => m.valid > 1 ? Math.max(0, m.dev) / (m.valid - 1) : undefined,
-    add:  (m, v) => m.dev += m.mean_d * (v - m.mean),
-    rem:  (m, v) => m.dev -= m.mean_d * (v - m.mean),
-    req:  ['mean'], idx: 1
+    init:  m => {
+      m.dev = 0;
+      m._devDirty = true;
+      m._devSum = m._devSumLo = m._devSq = m._devSqLo = 0;
+    },
+    value: m => m.valid > 1 ? Math.max(0, deviation(m)) / (m.valid - 1) : undefined,
+    add:  (m, v) => {
+      const x = +v, [p, e] = twoProduct(x, x);
+      [m._devSum, m._devSumLo] = ddAdd(m._devSum, m._devSumLo, x, 0);
+      [m._devSq, m._devSqLo] = ddAdd(m._devSq, m._devSqLo, p, e);
+      m._devDirty = true;
+    },
+    rem:  (m, v) => {
+      const x = +v, [p, e] = twoProduct(x, x);
+      [m._devSum, m._devSumLo] = ddAdd(m._devSum, m._devSumLo, -x, 0);
+      [m._devSq, m._devSqLo] = ddAdd(m._devSq, m._devSqLo, -p, -e);
+      m._devDirty = true;
+    },
+    idx: 1
   },
   variancep: {
-    value: m => m.valid ? Math.max(0, m.dev) / m.valid : undefined,
+    value: m => m.valid ? Math.max(0, deviation(m)) / m.valid : undefined,
     req:  ['variance'], idx: 2
   },
   stdev: {
-    value: m => m.valid > 1 ? Math.sqrt(Math.max(0, m.dev) / (m.valid - 1)) : undefined,
+    value: m => m.valid > 1 ? Math.sqrt(Math.max(0, deviation(m)) / (m.valid - 1)) : undefined,
     req:  ['variance'], idx: 2
   },
   stdevp: {
-    value: m => m.valid ? Math.sqrt(Math.max(0, m.dev) / m.valid) : undefined,
+    value: m => m.valid ? Math.sqrt(Math.max(0, deviation(m)) / m.valid) : undefined,
     req:  ['variance'], idx: 2
   },
   stderr: {
-    value: m => m.valid > 1 ? Math.sqrt(Math.max(0, m.dev) / (m.valid * (m.valid - 1))) : undefined,
+    value: m => m.valid > 1 ? Math.sqrt(Math.max(0, deviation(m)) / (m.valid * (m.valid - 1))) : undefined,
     req:  ['variance'], idx: 2
   },
   distinct: {
@@ -139,6 +153,70 @@ export const AggregateOps = {
     req:  ['exponential'], idx: 1
   }
 };
+
+// The window transform removes values as they leave the frame. Adjusting the
+// sum of squared deviations in place loses precision when a removed value is
+// much larger than the remaining spread, so the sum and the sum of squares
+// are kept as double-double numbers and the variance is derived from them.
+
+const SPLIT = 134217729; // 2^27 + 1
+
+// exact sum: a + b = s + e
+function twoSum(a, b) {
+  const s = a + b, bb = s - a;
+  return [s, (a - (s - bb)) + (b - bb)];
+}
+
+function quickTwoSum(a, b) {
+  const s = a + b;
+  return [s, b - (s - a)];
+}
+
+// exact product: a * b = p + e
+function twoProduct(a, b) {
+  const p = a * b,
+        ca = SPLIT * a, ah = ca - (ca - a), al = a - ah,
+        cb = SPLIT * b, bh = cb - (cb - b), bl = b - bh;
+  return [p, ((ah * bh - p) + ah * bl + al * bh) + al * bl];
+}
+
+// double-double arithmetic on (hi, lo) pairs
+function ddAdd(ah, al, bh, bl) {
+  let [h, l] = twoSum(ah, bh);
+  const [t, e] = twoSum(al, bl);
+  l += t;
+  [h, l] = quickTwoSum(h, l);
+  l += e;
+  return quickTwoSum(h, l);
+}
+
+function ddMul(ah, al, bh, bl) {
+  const [h, l] = twoProduct(ah, bh);
+  return quickTwoSum(h, l + ah * bl + al * bh);
+}
+
+function ddDiv(ah, al, b) {
+  const q1 = ah / b,
+        [p, e] = twoProduct(q1, b),
+        [r, re] = twoSum(ah, -p),
+        q2 = ((re + al) - e) / b;
+  return quickTwoSum(q1, q2);
+}
+
+// sample sum of squared deviations, M2 = sum of squares - sum * sum / n
+function deviation(m) {
+  if (!m._devDirty) return m.dev;
+  if (!m.valid) {
+    m.dev = 0;
+  } else {
+    const [ph, pl] = ddMul(m._devSum, m._devSumLo, m._devSum, m._devSumLo),
+          [qh, ql] = ddDiv(ph, pl, m.valid),
+          [h, l] = ddAdd(m._devSq, m._devSqLo, -qh, -ql);
+    m.dev = h + l;
+  }
+  m._devDirty = false;
+  return m.dev;
+}
 
 export const ValidAggregateOps = Object.keys(AggregateOps).filter(d => d !== '__count__');
 
