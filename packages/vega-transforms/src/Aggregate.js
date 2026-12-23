@@ -260,7 +260,13 @@ inherits(Aggregate, Transform, {
           x = {};
 
     for (let i=0; i<n; ++i) {
-      x[names[i]] = dims[i](t);
+      const name = names[i],
+            value = dims[i](t);
+      if (name === '__proto__') {
+        Object.defineProperty(x, name, {value, enumerable: true, writable: true, configurable: true});
+      } else {
+        x[name] = value;
+      }
     }
 
     return p ? replace(p.tuple, x) : ingest(x);

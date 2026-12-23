@@ -69,7 +69,13 @@ export function derive(t) {
  * @return {object} The derived tuple.
  */
 export function rederive(t, d) {
-  for (const k in t) d[k] = t[k];
+  for (const k in t) {
+    if (k === '__proto__') {
+      Object.defineProperty(d, k, {value: t[k], enumerable: true, writable: true, configurable: true});
+    } else {
+      d[k] = t[k];
+    }
+  }
   return d;
 }
 

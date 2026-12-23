@@ -17,3 +17,14 @@ tape('ingest keeps objects as tuples', t => {
   t.ok(vega.tupleid(object));
   t.end();
 });
+
+tape('rederive copies an own __proto__ field', t => {
+  const source = JSON.parse('{"a": 1, "__proto__": "p"}');
+  const target = vega.ingest({});
+  vega.rederive(source, target);
+
+  t.equal(target.a, 1);
+  t.equal(target['__proto__'], 'p');
+  t.equal(Object.prototype.hasOwnProperty.call(target, '__proto__'), true);
+  t.end();
+});

@@ -436,3 +436,23 @@ tape('Aggregate handles streaming sample variance, stdev and stderr', t => {
 
   t.end();
 });
+
+tape('Aggregate outputs an own __proto__ groupby field', t => {
+  const data = JSON.parse('[{"k": "a", "__proto__": "p"}, {"k": "b", "__proto__": "q"}]');
+
+  var key = field('__proto__'),
+      df = new Dataflow(),
+      col = df.add(Collect),
+      agg = df.add(Aggregate, {
+        groupby: [key],
+        pulse: col
+      }),
+      out = df.add(Collect, {pulse: agg});
+
+  df.pulse(col, changeset().insert(data)).run();
+  const d = out.value;
+  t.equal(d.length, 2);
+  t.equal(d[0]['__proto__'], 'p');
+  t.equal(d[1]['__proto__'], 'q');
+  t.end();
+});
